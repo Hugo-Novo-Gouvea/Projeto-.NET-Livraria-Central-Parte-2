@@ -1,4 +1,4 @@
-namespace LivrariaCentral.API.Models;
+namespace LivrariaCentral.Domain.Entities;
 
 public class Usuario
 {

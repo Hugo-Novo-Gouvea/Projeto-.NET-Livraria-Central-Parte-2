@@ -1,8 +1,9 @@
-using LivrariaCentral.API.Data;
-using LivrariaCentral.API.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
+using LivrariaCentral.Domain.Entities;
+using LivrariaCentral.Application.Interfaces; // <--- Usa o Service agora
+using AutoMapper;
+using LivrariaCentral.Application.DTOs;
 
 namespace LivrariaCentral.API.Controllers;
 
@@ -11,75 +12,45 @@ namespace LivrariaCentral.API.Controllers;
 [Authorize]
 public class VendasController : ControllerBase
 {
-    private readonly AppDbContext _context;
+    private readonly IVendaService _vendaService;
+    private readonly IMapper _mapper;
     private readonly ILogger<VendasController> _logger;
 
-    public VendasController(AppDbContext context, ILogger<VendasController> logger)
+    public VendasController(IVendaService vendaService, IMapper mapper, ILogger<VendasController> logger)
     {
-        _context = context;
+        _vendaService = vendaService;
+        _mapper = mapper;
         _logger = logger;
     }
 
     [HttpPost]
-    public async Task<IActionResult> RealizarVenda(Venda novaVenda)
+    public async Task<IActionResult> RealizarVenda(VendaCreateDTO vendaDto)
     {
-        try
-        {
-            var livro = await _context.Livros.FindAsync(novaVenda.LivroId);
-            
-            if (livro == null) 
-            {
-                _logger.LogWarning("Usuário {User} tentou vender livro inexistente (ID {Id}).", User.Identity?.Name, novaVenda.LivroId);
-                return NotFound("Livro não encontrado.");
-            }
+        // Olha como ficou limpo! Sem try-catch.
+        // Se der erro de validação (FluentValidation), nem chega aqui.
+        // Se der erro de regra (Estoque), o Service joga a exceção e o Middleware trata.
+        
+        var vendaRealizada = await _vendaService.RealizarVendaAsync(vendaDto.LivroId, vendaDto.Quantidade);
 
-            if (livro.Estoque < novaVenda.Quantidade)
-            {
-                _logger.LogWarning("Estoque insuficiente. Vendedor: {User}, Livro: {Titulo}", User.Identity?.Name, livro.Titulo);
-                return BadRequest($"Estoque insuficiente.");
-            }
+        _logger.LogInformation("Venda realizada com sucesso: ID {Id}", vendaRealizada.Id);
 
-            novaVenda.ValorTotal = livro.Preco * novaVenda.Quantidade;
-            novaVenda.DataVenda = DateTime.UtcNow;
-
-            _context.Vendas.Add(novaVenda);
-            livro.Estoque -= novaVenda.Quantidade;
-            
-            await _context.SaveChangesAsync();
-
-            // LOG DE SUCESSO
-            _logger.LogInformation("Venda por [{User}]: Livro '{Titulo}', Qtd {Qtd}, Total {Total}", User.Identity?.Name, livro.Titulo, novaVenda.Quantidade, novaVenda.ValorTotal);
-
-            return Ok(new { mensagem = "Venda realizada com sucesso!", novoEstoque = livro.Estoque });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Erro crítico na venda de {User}", User.Identity?.Name);
-            return StatusCode(500, "Erro interno.");
-        }
+        return Ok(new { mensagem = "Venda realizada com sucesso!" });
     }
-
 
     [HttpGet]
-    public async Task<IActionResult> GetVendas()
+    public async Task<ActionResult<IEnumerable<VendaDTO>>> GetVendas()
     {
-        _logger.LogInformation("Usuário [{User}] consultou o Histórico de Vendas.", User.Identity?.Name);
+        // 1. Busca dados do Service (que busca do Repo com Join)
+        var vendas = await _vendaService.ObterHistoricoAsync();
         
-        var historico = await _context.Vendas
-            .Join(_context.Livros,
-                venda => venda.LivroId,
-                livro => livro.Id,
-                (venda, livro) => new 
-                {
-                    Id = venda.Id,
-                    DataVenda = venda.DataVenda,
-                    LivroTitulo = livro.Titulo,
-                    Quantidade = venda.Quantidade,
-                    ValorTotal = venda.ValorTotal
-                })
-            .OrderByDescending(v => v.DataVenda)
-            .ToListAsync();
-
-        return Ok(historico);
+        // 2. O AutoMapper converte e preenche "LivroTitulo" automaticamente!
+        var vendasDto = _mapper.Map<IEnumerable<VendaDTO>>(vendas);
+        
+        return Ok(vendasDto);
     }
+
+    // O endpoint GetVendas (Histórico) continua quebrado/temporário por enquanto.
+    // Vamos corrigi-lo na próxima sessão quando falarmos de DTOs.
+    // Se quiser, pode comentar o método GetVendas abaixo se ele estiver dando erro, 
+    // ou manter como está apenas para compilar.
 }

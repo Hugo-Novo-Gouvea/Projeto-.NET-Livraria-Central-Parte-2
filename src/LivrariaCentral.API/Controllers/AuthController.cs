@@ -1,8 +1,8 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using LivrariaCentral.API.Data;
-using LivrariaCentral.API.Models;
+using LivrariaCentral.Infrastructure.Data;
+using LivrariaCentral.Domain.Entities;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;

@@ -1,4 +1,4 @@
-using LivrariaCentral.API.Data;
+using LivrariaCentral.Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 

@@ -1,95 +1,79 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using LivrariaCentral.API.Data;
-using LivrariaCentral.API.Models;
+using LivrariaCentral.Domain.Entities;
+using LivrariaCentral.Domain.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using AutoMapper; // <--- Novo
+using LivrariaCentral.Application.DTOs; // <--- Novo
 
 namespace LivrariaCentral.API.Controllers;
 
-[Route("api/[controller]")]  // A rota será: api/livros
+[Route("api/[controller]")]
 [ApiController]
 [Authorize]
 public class LivrosController : ControllerBase
 {
-    private readonly AppDbContext _context;
+    private readonly ILivroRepository _repository;
+    private readonly IMapper _mapper; // <--- Novo
     private readonly ILogger<LivrosController> _logger;
 
-    // Injeção de Dependência do Banco de Dados
-    public LivrosController(AppDbContext context, ILogger<LivrosController> logger)
+    public LivrosController(ILivroRepository repository, IMapper mapper, ILogger<LivrosController> logger)
     {
-        _context = context;
+        _repository = repository;
+        _mapper = mapper;
         _logger = logger;
     }
 
-    // GET: api/livros (Listar todos os livros)
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<Livro>>> GetLivros()
+    public async Task<ActionResult<IEnumerable<LivroDTO>>> GetLivros()
     {
-        return await _context.Livros.ToListAsync();
+        var livros = await _repository.ObterTodosAsync();
+        // Converte a lista de Entidades para lista de DTOs
+        var livrosDto = _mapper.Map<IEnumerable<LivroDTO>>(livros);
+        return Ok(livrosDto);
     }
 
-    // GET: api/livros/5 (Busca um livro específico pelo ID)
     [HttpGet("{id}")]
-    public async Task<ActionResult<Livro>> GetLivro(int id)
+    public async Task<ActionResult<LivroDTO>> GetLivro(int id)
     {
-        var livro = await _context.Livros.FindAsync(id);
-
-        if (livro == null)
-        {
-            return NotFound();
-        }
-
-        return livro;
+        var livro = await _repository.ObterPorIdAsync(id);
+        if (livro == null) return NotFound();
+        
+        // Converte Entidade -> DTO
+        var livroDto = _mapper.Map<LivroDTO>(livro);
+        return Ok(livroDto);
     }
 
-    // POST: api/livros (Criar um novo livro)
     [HttpPost]
-    public async Task<ActionResult<Livro>> PostLivro(Livro livro)
+    public async Task<ActionResult<LivroDTO>> PostLivro(LivroCreateDTO livroDto)
     {
-        _context.Livros.Add(livro);
-        await _context.SaveChangesAsync();
-
-        _logger.LogInformation("Livro '{Titulo}' cadastrado por: {Usuario}", livro.Titulo, User.Identity?.Name);
-
-        // Retorna código 201 (Created) e o link para acessar o item criado
-        return CreatedAtAction(nameof(GetLivro), new { id = livro.Id }, livro);
+        // Converte DTO de Entrada -> Entidade
+        var livro = _mapper.Map<Livro>(livroDto);
+        
+        await _repository.AdicionarAsync(livro);
+        _logger.LogInformation("Livro cadastrado: {Titulo}", livro.Titulo);
+        
+        // Converte Entidade Salva -> DTO de Saída
+        var livroRetorno = _mapper.Map<LivroDTO>(livro);
+        
+        return CreatedAtAction(nameof(GetLivro), new { id = livro.Id }, livroRetorno);
     }
 
-    // PUT: api/livros/5 (Atualiza um livro)
     [HttpPut("{id}")]
-    public async Task<IActionResult> PutLivro(int id, Livro livro)
+    public async Task<IActionResult> PutLivro(int id, LivroDTO livroDto)
     {
-        if (id != livro.Id) return BadRequest();
-
-        _context.Entry(livro).State = EntityState.Modified;
-
-        try
-        {
-            await _context.SaveChangesAsync();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            if (!_context.Livros.Any(e => e.Id == id))
-                return NotFound();
-            else
-                throw;
-        }
-
+        if (id != livroDto.Id) return BadRequest();
+        
+        // Mapeia as alterações para a entidade (idealmente buscaria do banco antes, mas simplificaremos)
+        var livro = _mapper.Map<Livro>(livroDto);
+        
+        await _repository.AtualizarAsync(livro);
         return NoContent();
     }
 
-    // DELETE: api/livros/5 (Deleta um livro)
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteLivro(int id)
     {
-        var livro = await _context.Livros.FindAsync(id);
-        if (livro == null) return NotFound();
-
-        _context.Livros.Remove(livro);
-        await _context.SaveChangesAsync();
-
-        _logger.LogInformation("Livro '{Titulo}' (ID: {Id}) excluído por: {Usuario}", livro.Titulo, id, User.Identity?.Name); 
-
+        await _repository.RemoverAsync(id);
         return NoContent();
     }
 }

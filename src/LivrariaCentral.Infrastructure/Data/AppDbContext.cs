@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using LivrariaCentral.API.Models;
+using LivrariaCentral.Domain.Entities;
 
-namespace LivrariaCentral.API.Data;
+namespace LivrariaCentral.Infrastructure.Data;
 
 public class AppDbContext : DbContext
 {

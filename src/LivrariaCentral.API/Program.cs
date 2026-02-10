@@ -1,10 +1,18 @@
-using LivrariaCentral.API.Data;
+using LivrariaCentral.Infrastructure.Data;
+using LivrariaCentral.Infrastructure.Repositories;
+using LivrariaCentral.Domain.Interfaces;
+using LivrariaCentral.Application.Interfaces;
+using LivrariaCentral.Application.Services;
 using Microsoft.EntityFrameworkCore;
 using QuestPDF.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Serilog; // <--- Importante
+using FluentValidation;
+using FluentValidation.AspNetCore;
+using LivrariaCentral.Application.Validators; // Para achar os validadores
+using LivrariaCentral.API.Middlewares;
 
 QuestPDF.Settings.License = LicenseType.Community;
 
@@ -31,9 +39,20 @@ try
     builder.Services.AddDbContext<AppDbContext>(options =>
         options.UseNpgsql(connectionString));
 
+    builder.Services.AddScoped<ILivroRepository, LivroRepository>();
+    builder.Services.AddScoped<IVendaRepository, VendaRepository>();
+
+    builder.Services.AddScoped<IVendaService, VendaService>();
+
     builder.Services.AddControllers();
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen();
+
+    builder.Services.AddAutoMapper(AppDomain.CurrentDomain.GetAssemblies());
+
+    // [NOVO] Configuração do FluentValidation
+    builder.Services.AddFluentValidationAutoValidation(); // Habilita validação automática nos Controllers
+    builder.Services.AddValidatorsFromAssemblyContaining<LivroCreateValidator>(); // Registra todos os validadores que estão no mesmo projeto do LivroCreateValidator
 
     // --- CONFIGURAÇÃO DO CORS ---
     builder.Services.AddCors(options =>
@@ -66,6 +85,8 @@ try
     });
 
     var app = builder.Build();
+
+    app.UseMiddleware<ErrorMiddleware>();
 
     if (app.Environment.IsDevelopment())
     {
